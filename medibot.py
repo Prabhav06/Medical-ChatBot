@@ -1,4 +1,5 @@
 import os
+from retrieval_metrics import page_id
 import streamlit as st
 
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -39,7 +40,14 @@ def load_llm(huggingface_repo_id, HF_TOKEN):
 
 
 def main():
-    st.title("Ask Chatbot!")
+    st.title("Literature search")
+    st.caption("Research demo only. Questions and excerpts go to Groq. Do not include private health data.")
+    if not os.getenv("GROQ_API_KEY"):
+        st.warning("Configure GROQ_API_KEY in the server environment.")
+        return
+    if not os.path.isfile(os.path.join(DB_FAISS_PATH, "index.faiss")):
+        st.warning("Build a trusted local index with create_memory_for_llm.py first.")
+        return
 
     if 'messages' not in st.session_state:
         st.session_state.messages = []
@@ -76,7 +84,7 @@ def main():
 
             qa_chain = RetrievalQA.from_chain_type(
                 llm=ChatGroq(
-                    model_name="meta-llama/llama-4-maverick-17b-128e-instruct",  # free, fast Groq-hosted model
+                    model_name=os.getenv("GROQ_MODEL", "meta-llama/llama-4-maverick-17b-128e-instruct"),  # free, fast Groq-hosted model
                     temperature=0.0,
                     groq_api_key=os.environ["GROQ_API_KEY"],
                 ),
@@ -90,13 +98,14 @@ def main():
 
             result=response["result"]
             source_documents=response["source_documents"]
-            result_to_show=result+"\nSource Docs:\n"+str(source_documents)
-            #response="Hi, I am MediBot!"
+            pages = list(dict.fromkeys(page_id(d) for d in source_documents))
+            references = "\n".join(f"- {name}, page {page}" for name, page in pages)
+            result_to_show = result + "\n\nRetrieved pages (verify the answer):\n" + references
             st.chat_message('assistant').markdown(result_to_show)
             st.session_state.messages.append({'role':'assistant', 'content': result_to_show})
 
         except Exception as e:
-            st.error(f"Error: {str(e)}")
+            st.error("Unable to answer. Check the local index, model configuration and provider availability.")
 
 if __name__ == "__main__":
     main()
