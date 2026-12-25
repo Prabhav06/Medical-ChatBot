@@ -41,4 +41,9 @@ if __name__ == '__main__':
     # Only use an index built locally from your own trusted documents.
     db = FAISS.load_local('vectorstore/db_faiss', embeddings,
                           allow_dangerous_deserialization=True)
-    print(json.dumps(evaluate(db.similarity_search, cases), indent=2))
+    from hybrid import Hybrid
+    engine = Hybrid(db)
+    db.similarity_search("warmup", k=1)
+    print(json.dumps({name: evaluate(fn, cases) for name, fn in
+                      [('dense', db.similarity_search), ('bm25', engine.lexical),
+                       ('hybrid', engine.search)]}, indent=2))
